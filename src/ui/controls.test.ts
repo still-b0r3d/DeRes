@@ -4,7 +4,7 @@ import { profileById } from '../core/profiles'
 import { animationFit, resolutionText } from './controls'
 import { defaultSettings } from './settings'
 
-// What the line under Resolution says, for the Rukus sample (256×256) unless
+// What the line under Resolution says, for the Ruckus sample (256×256) unless
 // a photo is given.
 function text(id: string, custom: boolean, customWidth?: number, photo = { srcW: 256, srcH: 256, origW: 256, origH: 256 }): string {
   const p = profileById(id)!

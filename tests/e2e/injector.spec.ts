@@ -52,7 +52,7 @@ test('b0r3d Defaults, Clear fields and Reset to photo', async ({ page }) => {
 
   await page.getByTestId('inject-defaults-btn').click()
   await expect(field(page, 'make')).toHaveValue('b0r3d optics')
-  await expect(field(page, 'model')).toHaveValue('Rukus-Cam 95 Deluxe')
+  await expect(field(page, 'model')).toHaveValue('Ruckus-Cam 95 Deluxe')
   // The Defaults name the version running now (the sample keeps the one it was made with).
   await expect(field(page, 'software')).toHaveValue(/^b0r3d DeRes v/)
   await expect(field(page, 'shutter')).toHaveValue('1/250')

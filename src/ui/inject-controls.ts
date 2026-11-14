@@ -123,7 +123,7 @@ export function buildInjectControls(ctx: InjectControlsContext): {
 
   const inputs: Record<keyof InjectorFields, HTMLInputElement | HTMLSelectElement> = {
     make: text('make', 'e.g. Nikon, Apple, b0r3d optics'),
-    model: text('model', 'e.g. Z8, iPhone 15 Pro, Rukus-Cam'),
+    model: text('model', 'e.g. Z8, iPhone 15 Pro, Ruckus-Cam'),
     lens: text('lens', 'e.g. b0r3d Prime 28mm f/1.4 Deluxe'),
     artist: text('artist', 'e.g. still_b0r3d'),
     copyright: text('copyright', 'e.g. (c) 2026 b0r3d.org'),
@@ -183,7 +183,7 @@ export function buildInjectControls(ctx: InjectControlsContext): {
       onclick: () =>
         fill({
           make: 'b0r3d optics',
-          model: 'Rukus-Cam 95 Deluxe',
+          model: 'Ruckus-Cam 95 Deluxe',
           lens: 'b0r3d Prime 28mm f/1.4 Deluxe',
           artist: 'still_b0r3d',
           copyright: '(c) 2026 b0r3d.org - All rights reserved',
@@ -194,7 +194,7 @@ export function buildInjectControls(ctx: InjectControlsContext): {
           iso: '100',
           focal: '28',
           dateTime: normalizeExifDate(),
-          description: 'Rukus the Cat, Chief Executive Officer of b0r3d.org',
+          description: 'Ruckus the Cat, Chief Executive Officer of b0r3d.org',
           lat: '41.878113',
           lon: '-87.629799',
           alt: '182'

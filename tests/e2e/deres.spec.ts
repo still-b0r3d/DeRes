@@ -78,8 +78,8 @@ test('links to the Windows app in the footer, after Source', async ({ page }) =>
 
 test('every sample opens and renders, pictures on one line and GIFs on the next', async ({ page }) => {
   const image = page.getByTestId('deres-controls').locator('.sample-line')
-  await expect(image.nth(0)).toHaveText('Try a picture: Rukus · Crystal forest · Cat nap')
-  await expect(image.nth(1)).toHaveText('Try a GIF: Rukus breaks out · Yeti roar · Crystal awakens · Neon cube · Desk cat')
+  await expect(image.nth(0)).toHaveText('Try a picture: Ruckus · Crystal forest · Cat nap')
+  await expect(image.nth(1)).toHaveText('Try a GIF: Ruckus breaks out · Yeti roar · Crystal awakens · Neon cube · Desk cat')
   const expected: [string, string | RegExp][] = [
     ['forest', 'crystal-forest.jpg · 1280×720'],
     ['cat-nap', 'cat-nap.jpg · 720×960'],
@@ -96,7 +96,7 @@ test('every sample opens and renders, pictures on one line and GIFs on the next'
   }
 })
 
-test('the samples: Rukus, and the GIF of him breaking out', async ({ page }) => {
+test('the samples: Ruckus, and the GIF of him breaking out', async ({ page }) => {
   await page.locator('[data-sample="rukus-gif"]').first().click()
   await expect(page.getByTestId('picture-info')).toHaveText('rukus-breaks-out.gif · 512×384 · 58 frames · 3.9 s')
   await ready(page)
@@ -293,7 +293,7 @@ test('custom width, Detail, framing and the transparent background', async ({ pa
   await page.locator('.seg[aria-label="Resolution"] button[data-value="native"]').click()
   await ready(page, '160×144')
 
-  // Rukus has a transparent background: white or black behind it.
+  // Ruckus has a transparent background: white or black behind it.
   const corner = () =>
     page.evaluate(() => [...document.querySelector<HTMLCanvasElement>('canvas.result')!.getContext('2d')!.getImageData(0, 0, 1, 1).data])
   const light = await corner()
