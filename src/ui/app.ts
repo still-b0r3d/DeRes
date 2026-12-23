@@ -41,6 +41,11 @@ import { injectExif } from '../core/inject'
 import type { LoadedGif, RenderedView } from '../worker/protocol'
 import { asciiAnimationFit, buildAsciiControls, type AsciiScale } from './ascii-controls'
 import { AsciiStage } from './ascii-stage'
+import { encodeIndexedPng, encodeRgbPng } from '../core/png'
+import { averageSquares, DEFAULT_QR_LOOK, hexRgb, qrLook, type QrLook, type QrLookSettings } from '../core/qr-look'
+import { buildQrControls, type QrScale } from './qr-controls'
+import { loadQrSettings, saveQrSettings } from './qr-settings'
+import { QrStage } from './qr-stage'
 import { LiveCamera } from './camera'
 import { liveFxScale } from './camera-plan'
 import { animationFit, buildControls } from './controls'
@@ -164,7 +169,7 @@ const MIME: Record<ImageMetadata['format'], string> = {
 }
 
 export function startApp(): void {
-  let activeTool: 'deres' | 'ascii' | 'scrub' | 'inject' = 'deres'
+  let activeTool: 'deres' | 'ascii' | 'qr' | 'scrub' | 'inject' = 'deres'
   let settings: Settings = loadSettings()
   let asciiSettings: AsciiSettings = loadAsciiSettings()
   let scrubOptions: ScrubOptions = { mode: 'all', preserveOrientation: true }
@@ -333,8 +338,10 @@ export function startApp(): void {
     holdHint
   )
   const asciiStageSlot = h('div', { class: 'ascii-stage-slot', hidden: true }, asciiStage.el)
+  const qrStage = new QrStage()
+  const qrStageSlot = h('div', { class: 'qr-stage-slot', hidden: true }, qrStage.el)
   const scrubStageSlot = h('div', { class: 'scrub-stage-slot', hidden: true }, scrubStage.el)
-  document.getElementById('stage-slot')!.append(deresStageSlot, asciiStageSlot, scrubStageSlot)
+  document.getElementById('stage-slot')!.append(deresStageSlot, asciiStageSlot, qrStageSlot, scrubStageSlot)
 
   const fileInput = h('input', {
     id: 'file-input',
@@ -920,6 +927,84 @@ export function startApp(): void {
     }
   }
 
+  // ---- QR Art: made right here (it's a few milliseconds), from the picture everything else uses.
+  let qrSettings: QrLookSettings = loadQrSettings()
+  let qrScale: QrScale = 8
+  let qrShown: QrLook | null = null
+  // Averaging the picture is most of the work, and most sliders don't change it.
+  let qrAverages: { of: Picture; key: string; squares: Uint8Array } | null = null
+
+  function renderQr(): void {
+    if (!picture) {
+      qrShown = null
+      qrStage.message('Choose a photo to start.')
+      return
+    }
+    const { copy } = picture
+    const key = `${qrSettings.squares} ${qrSettings.framing}`
+    if (qrAverages?.of !== picture || qrAverages.key !== key) {
+      qrAverages = { of: picture, key, squares: averageSquares(copy.rgba, copy.width, copy.height, qrSettings.squares, qrSettings.framing) }
+    }
+    qrShown = qrLook(qrAverages.squares, qrSettings)
+    qrStage.show(qrShown)
+    qrStage.setReadout(`${qrSettings.squares}×${qrSettings.squares} squares · ${qrShown.darkPercent}% dark · doesn’t scan, it only looks like it`)
+  }
+
+  const qrControls = buildQrControls({
+    get: () => qrSettings,
+    set(patch) {
+      qrSettings = { ...qrSettings, ...patch }
+      saveQrSettings(qrSettings)
+      qrControls.sync()
+      renderQr()
+    },
+    resetSettings() {
+      qrSettings = { ...DEFAULT_QR_LOOK }
+      qrScale = 8
+      saveQrSettings(qrSettings)
+      qrControls.sync()
+      renderQr()
+      qrControls.status('Settings reset.')
+    },
+    openFile: () => fileInput.click(),
+    loadSample,
+    scale: () => qrScale,
+    setScale(scale) {
+      qrScale = scale
+      qrControls.sync()
+    },
+    async downloadPng() {
+      const look = qrShown
+      const pic = picture
+      if (!look || !pic) return
+      const times = qrScale
+      const px = look.size * times
+      try {
+        const data =
+          qrSettings.ink === 'two'
+            ? await encodeIndexedPng(px, px, new Uint8Array([...hexRgb(qrSettings.dark), ...hexRgb(qrSettings.light)]), (y, out) => {
+                const row = Math.floor(y / times) * look.size
+                for (let x = 0; x < px; x++) out[x] = look.dark[row + Math.floor(x / times)] ? 0 : 1
+              })
+            : await encodeRgbPng(px, px, (y, out) => {
+                const row = Math.floor(y / times) * look.size
+                for (let x = 0; x < px; x++) {
+                  const at = (row + Math.floor(x / times)) * 3
+                  out[x * 3] = look.rgb[at]
+                  out[x * 3 + 1] = look.rgb[at + 1]
+                  out[x * 3 + 2] = look.rgb[at + 2]
+                }
+              })
+        const filename = `${pic.base}-qr-art-${px}x${px}.png`
+        save(new Blob([data], { type: 'image/png' }), filename)
+        qrControls.status(`Saved ${filename}.`)
+      } catch (err) {
+        qrControls.status(`Couldn't make PNG: ${(err as Error).message}`)
+      }
+    },
+    picture: () => (picture ? { name: picture.name, origW: picture.copy.origW, origH: picture.copy.origH, frames: picture.frames } : null)
+  })
+
   const scrubControls = buildScrubControls({
     openFile: () => fileInput.click(),
     loadSample: () => loadSample(),
@@ -1042,23 +1127,26 @@ export function startApp(): void {
 
   const deresControlsSlot = controls.el
   const asciiControlsSlot = asciiControls.el
+  const qrControlsSlot = qrControls.el
   const scrubControlsSlot = scrubControls.el
   const injectControlsSlot = injectControls.el
   asciiControlsSlot.hidden = true
+  qrControlsSlot.hidden = true
   scrubControlsSlot.hidden = true
   injectControlsSlot.hidden = true
   document
     .getElementById('controls')!
-    .append(deresControlsSlot, asciiControlsSlot, scrubControlsSlot, injectControlsSlot)
+    .append(deresControlsSlot, asciiControlsSlot, qrControlsSlot, scrubControlsSlot, injectControlsSlot)
 
   // Tabs
   const tabDeres = document.getElementById('tab-deres') as HTMLButtonElement | null
   const tabAscii = document.getElementById('tab-ascii') as HTMLButtonElement | null
+  const tabQr = document.getElementById('tab-qr') as HTMLButtonElement | null
   const tabScrub = document.getElementById('tab-scrub') as HTMLButtonElement | null
   const tabInject = document.getElementById('tab-inject') as HTMLButtonElement | null
   const layoutEl = document.querySelector('.layout') as HTMLElement | null
 
-  function switchTool(tool: 'deres' | 'ascii' | 'scrub' | 'inject'): void {
+  function switchTool(tool: 'deres' | 'ascii' | 'qr' | 'scrub' | 'inject'): void {
     // The camera is DeRes's: another tab turns it off.
     if (tool !== 'deres') camera.stop()
     // Leaving a preview pauses its playback; the other preview opens on the frame it was on.
@@ -1081,6 +1169,10 @@ export function startApp(): void {
       tabAscii.classList.toggle('active', tool === 'ascii')
       tabAscii.setAttribute('aria-selected', String(tool === 'ascii'))
     }
+    if (tabQr) {
+      tabQr.classList.toggle('active', tool === 'qr')
+      tabQr.setAttribute('aria-selected', String(tool === 'qr'))
+    }
     if (tabScrub) {
       tabScrub.classList.toggle('active', tool === 'scrub')
       tabScrub.setAttribute('aria-selected', String(tool === 'scrub'))
@@ -1094,6 +1186,8 @@ export function startApp(): void {
     show(deresControlsSlot, tool === 'deres')
     show(asciiStageSlot, tool === 'ascii')
     show(asciiControlsSlot, tool === 'ascii')
+    show(qrStageSlot, tool === 'qr')
+    show(qrControlsSlot, tool === 'qr')
     show(scrubStageSlot, tool === 'scrub' || tool === 'inject')
     show(scrubControlsSlot, tool === 'scrub')
     show(injectControlsSlot, tool === 'inject')
@@ -1101,6 +1195,9 @@ export function startApp(): void {
     if (tool === 'ascii') {
       asciiControls.sync()
       renderAscii()
+    } else if (tool === 'qr') {
+      qrControls.sync()
+      renderQr()
     } else if (tool === 'scrub') {
       showScrub()
     } else if (tool === 'inject') {
@@ -1114,12 +1211,14 @@ export function startApp(): void {
 
   tabDeres?.addEventListener('click', () => switchTool('deres'))
   tabAscii?.addEventListener('click', () => switchTool('ascii'))
+  tabQr?.addEventListener('click', () => switchTool('qr'))
   tabScrub?.addEventListener('click', () => switchTool('scrub'))
   tabInject?.addEventListener('click', () => switchTool('inject'))
   if (layoutEl) layoutEl.dataset.tool = 'deres'
 
   controls.sync()
   asciiControls.sync()
+  qrControls.sync()
   scrubControls.sync()
   injectControls.sync()
 
@@ -1274,10 +1373,13 @@ export function startApp(): void {
     stage.setSource(copy.canvas)
     controls.sync()
     asciiControls.sync()
+    qrControls.sync()
     showScrub()
     if (scrub === 'camera') scrubStage.message('Made by the camera here: there’s no metadata to scrub.')
     if (activeTool === 'ascii') {
       renderAscii()
+    } else if (activeTool === 'qr') {
+      renderQr()
     } else if (activeTool === 'scrub' || activeTool === 'inject') {
       // Scrubber and Injector view already updated
     } else {
@@ -1291,6 +1393,7 @@ export function startApp(): void {
     if (!picture) {
       stage.message('Choose a photo to start.')
       asciiStage.message('Choose a photo to start.')
+      qrStage.message('Choose a photo to start.')
       scrubStage.message('Choose a photo to start.')
     }
     // The scrubber reads the file itself, so it can still inspect a photo
@@ -1305,8 +1408,10 @@ export function startApp(): void {
     }
     stage.problem(text)
     asciiStage.problem(text)
+    qrStage.problem(text)
     controls.sync()
     asciiControls.sync()
+    qrControls.sync()
   }
 
   async function loadSample(id = DEFAULT_SAMPLE.id): Promise<void> {

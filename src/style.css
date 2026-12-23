@@ -1189,6 +1189,22 @@ button:disabled {
 }
 
 /* ASCII Stage */
+/* QR Art: big square pixels, in the middle of the same stage DeRes uses */
+.qr-canvas {
+  image-rendering: pixelated;
+  max-width: none;
+}
+
+.qr-colour {
+  width: 44px;
+  height: 28px;
+  padding: 0;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
 .ascii-stage-container {
   display: flex;
   flex-direction: column;

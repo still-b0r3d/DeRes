@@ -201,6 +201,20 @@ images.
     cursor-home (no clears, so no flicker), with one SAUCE record; it plays as
     fast as the viewer sends it. `.seq`, `.prg` and Teletext `.txt` stay one
     frame.
+- **QR Art:** the picture drawn the way a QR code looks. It isn't a code and
+  doesn't scan ([b0r3d QR](https://qr.b0r3d.org) makes the ones that do).
+  - **Squares across** is the resolution: 21 to 177, the sizes real codes come
+    in. The marks of a real code (the three corners, the dotted lines, the small
+    squares) go where the standard puts them; or the corners alone, or none.
+  - **Code** is how much of it is made up: 0% is only the picture, 100% only
+    code. **Shuffle** makes another one.
+  - Brightness, contrast, detail and dither of its own; black and white, a
+    machine's two colours, any two, or the picture's own.
+  - Saved as a PNG at 1 to 16 pixels a square. An animated GIF gives its first
+    frame.
+  - `src/core/qr-look.ts` is whole-number maths on purpose: b0r3d DeRes for
+    Windows makes the same picture square for square, and
+    `src/test/qr-look-fixtures.json` holds the two together.
 - **EXIF Scrubber (v0.5.0):**
   - **Byte-level stripping (no canvas re-encoding):** pixel streams remain bit-identical with zero generational quality loss, and the colour profile is kept.
   - **JPEG stripping:** strips APP1 (Exif, XMP), APP13 (Photoshop IRB / IPTC), COM, and APP2 MPF while preserving JFIF, Adobe APP14, and decoding tables, including metadata tucked between a progressive JPEG's scans.
