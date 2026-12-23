@@ -175,6 +175,8 @@ export class LiveCamera {
   private prefs: CameraPrefs = loadCameraPrefs()
   private isLive = false
   private starting = false
+  /** stop() came while the camera was still starting: start() lets it go again instead of showing it. */
+  private calledOff = false
   private loopToken = 0
   private tick = 0
   private lastSize = ''
@@ -207,9 +209,10 @@ export class LiveCamera {
       this.host.problem('The camera stopped.')
     }
     this.say(null)
-    // Never on in a page nobody's looking at.
+    // Never on in a page nobody's looking at. (One still starting is settled in
+    // start(), by whether the page is hidden once it's on.)
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this.stop()
+      if (document.hidden && !this.starting) this.stop()
     })
     window.addEventListener('pagehide', () => this.stop())
   }
@@ -241,11 +244,14 @@ export class LiveCamera {
   async start(): Promise<void> {
     if (this.isLive || this.starting) return
     this.starting = true
+    this.calledOff = false
     this.useButton.disabled = true
     this.say('Starting the camera…')
     try {
       await this.feed.start(this.prefs.facing)
     } catch (err) {
+      // Nobody's waiting for a camera that was called off, so it says nothing.
+      if (this.calledOff) return
       const p = cameraProblem(err, window.top !== window)
       this.host.problem(p.text)
       this.say(p.text, p.ownTab)
@@ -254,8 +260,9 @@ export class LiveCamera {
       this.starting = false
       this.useButton.disabled = false
     }
-    if (document.hidden) {
-      // The page went into the background while the camera was starting.
+    if (this.calledOff || document.hidden) {
+      // Stopped while it was starting (another tab, a picture opened), or the page
+      // went into the background.
       this.feed.stop()
       this.say(null)
       return
@@ -274,6 +281,10 @@ export class LiveCamera {
 
   /** Turns the camera off; `restore`: the picture comes back (a snap or clip replaces it instead). */
   stop(restore = true): void {
+    if (this.starting) {
+      this.calledOff = true
+      this.say(null)
+    }
     if (!this.isLive) return
     this.isLive = false
     this.loopToken++

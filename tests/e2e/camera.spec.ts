@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { decodeGifFrames } from '../../src/core/gif-decode'
 import { decodePng } from '../../src/core/png'
 import { CAMERA_PREFS_KEY } from '../../src/ui/camera-plan'
-import { download, freshPage, readout, ready } from './helpers'
+import { download, freshPage, gradientPng, readout, ready } from './helpers'
 
 // The live camera. The camera tests run in the chromium-camera project
 // (playwright.config.ts), whose Chromium has a fake camera (a moving test
@@ -11,6 +11,23 @@ import { download, freshPage, readout, ready } from './helpers'
 // owner's check.
 
 const live = (page: Page) => expect(readout(page)).toContainText(/ · \d+ fps$/)
+
+type Held = Window & { letCameraStart: () => void; heldCamera?: MediaStream }
+
+/** Holds the camera at "Starting…", as the permission question does, until letCameraStart(). */
+const holdCamera = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as Held
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    const go = new Promise<void>((resolve) => (w.letCameraStart = resolve))
+    navigator.mediaDevices.getUserMedia = async (constraints) => {
+      await go
+      return (w.heldCamera = await real(constraints))
+    }
+  })
+const letCameraStart = (page: Page) => page.evaluate(() => (window as unknown as Held).letCameraStart())
+const heldTracks = (page: Page) =>
+  page.evaluate(() => (window as unknown as Held).heldCamera?.getTracks().map((t) => t.readyState) ?? [])
 
 test.describe('with a camera', () => {
   test.beforeEach(async ({ page }, info) => {
@@ -141,6 +158,42 @@ test.describe('with a camera', () => {
     await reset.click()
     await reset.click()
     expect(await page.evaluate((k) => localStorage.getItem(k), CAMERA_PREFS_KEY)).toBeNull()
+  })
+
+  test('another tab while the camera is still starting: it never comes on, and starts when asked again', async ({ page }) => {
+    await holdCamera(page)
+    const use = page.getByTestId('camera-use')
+    const info = page.getByTestId('camera-info')
+    await use.click()
+    await expect(info).toHaveText('Starting the camera…')
+    await page.locator('#tab-ascii').click()
+    await letCameraStart(page)
+    await expect.poll(() => heldTracks(page)).toEqual(['ended'])
+    await page.locator('#tab-deres').click()
+    await expect(use).toBeVisible()
+    await expect(use).toBeEnabled()
+    await expect(page.getByTestId('camera-stop')).toBeHidden()
+    await expect(info).toHaveText('The camera picture stays on this device.')
+    await expect(page.getByTestId('picture-info')).toHaveText('rukus.png · 256×256')
+    await expect(readout(page)).not.toContainText('fps')
+
+    await use.click()
+    await live(page)
+    expect(await heldTracks(page)).toEqual(['live'])
+  })
+
+  test('a picture opened while the camera is still starting stays: the camera doesn’t take over', async ({ page }) => {
+    await holdCamera(page)
+    await page.getByTestId('camera-use').click()
+    await expect(page.getByTestId('camera-info')).toHaveText('Starting the camera…')
+    await page.locator('#file-input').setInputFiles({ name: 'mine.png', mimeType: 'image/png', buffer: await gradientPng(40, 30) })
+    await expect(page.getByTestId('picture-info')).toHaveText('mine.png · 40×30')
+    await letCameraStart(page)
+    await expect.poll(() => heldTracks(page)).toEqual(['ended'])
+    await expect(page.getByTestId('camera-use')).toBeEnabled()
+    await expect(page.getByTestId('camera-stop')).toBeHidden()
+    await expect(page.getByTestId('picture-info')).toHaveText('mine.png · 40×30')
+    await expect(readout(page)).not.toContainText('fps')
   })
 
   test('a refused camera says what to do', async ({ page }) => {
