@@ -288,12 +288,6 @@ images.
     name says which connection (`…-4x-rf.png`), and share links carry it.
 - Settings are remembered on your device. The picture never is.
 
-## Planned
-
-- **Tactile sound & retro polish** (version picked when it ships): Web Audio tactile click/switch sounds, floppy disk drive head stepping feedback, and UI polish.
-
----
-
 ## Development
 
 Node 22 and pnpm 10 (pinned in `package.json`).
